@@ -60,6 +60,26 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 
-// func (cfg *apiConfig) handlerRefresh(w http.ResponseWriter, r *http.Request) {
-// 	return
-// }
+func (cfg *apiConfig) handlerRefresh(w http.ResponseWriter, r *http.Request) {
+	tokenStr, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "401: authorization failed to get bearer token from header")
+		return
+	}
+	user, err := cfg.db.GetUserFromRefreshToken(r.Context(), tokenStr)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "401: authorization server failed to match bearer token")
+		return
+	}
+
+	newAccessToken, err := auth.MakeJWT(user.ID, cfg.serverSecret, time.Hour)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "server-side failure")
+		return
+	}
+
+	type response struct {
+		Payload string `json:"token"`
+	}
+	respondWithJSON(w, http.StatusOK, response{newAccessToken})
+}
